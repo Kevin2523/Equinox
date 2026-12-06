@@ -31,6 +31,7 @@
     "prueba:limpieza": "npm run compilar:pruebas && node node_modules/tsx/dist/cli.mjs test/ejecutar-issue13.ts",
     "prueba:qa": "npm run compilar:pruebas && node node_modules/tsx/dist/cli.mjs test/ejecutar-issue14.ts",
     "prueba:separacion-identidad": "npm run compilar:pruebas && node node_modules/tsx/dist/cli.mjs test/ejecutar-separacion-identidad.ts",
+    "prueba:politica-contrasena": "npm run compilar:pruebas && node node_modules/tsx/dist/cli.mjs test/ejecutar-politica-contrasena.ts",
     "prueba:hardening": "npm run compilar:pruebas && node node_modules/tsx/dist/cli.mjs test/hardening-seguridad.test.ts"
   },
   "dependencies": {

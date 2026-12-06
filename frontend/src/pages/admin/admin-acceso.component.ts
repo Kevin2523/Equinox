@@ -37,6 +37,7 @@ export class AdminAccesoComponent implements OnInit, OnDestroy {
   cargando = false;
   error = '';
   mensajeExito = '';
+  requiereRestablecimientoContrasena = false;
 
   tokenDesafioMfa = '';
   configMfa: RespuestaInicioConfiguracionMfa | null = null;
@@ -85,6 +86,7 @@ export class AdminAccesoComponent implements OnInit, OnDestroy {
     this.cargando = true;
     this.error = '';
     this.mensajeExito = '';
+    this.requiereRestablecimientoContrasena = false;
     try {
       const res = await this.auth.iniciarAdmin(this.correo.trim(), this.contrasena);
       this.contrasena = '';
@@ -108,7 +110,16 @@ export class AdminAccesoComponent implements OnInit, OnDestroy {
 
       this.error = this.i18n.t('admin.acceso.errorSinDesafioMfa');
     } catch (err: any) {
-      this.error = this.formatearError(err, this.i18n.t('admin.acceso.errorIniciarAdmin'));
+      if (
+        err?.status === 403 &&
+        (err?.error?.codigo === 'RESTABLECIMIENTO_CONTRASENA_REQUERIDO' ||
+          err?.error?.requiereRestablecimientoContrasena === true)
+      ) {
+        this.requiereRestablecimientoContrasena = true;
+        this.error = this.i18n.t('admin.acceso.errorPoliticaRestablecimiento');
+      } else {
+        this.error = this.formatearError(err, this.i18n.t('admin.acceso.errorIniciarAdmin'));
+      }
     } finally {
       this.cargando = false;
     }

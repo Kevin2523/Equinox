@@ -528,18 +528,21 @@ async function ejecutarCasos() {
     assert.equal(sanitizada3, "/api/autenticacion/validar-token-recuperacion?token=[REDACTADO]");
 
     // -----------------------------------------------------------------
-    // Caso 12: Política de contraseñas (mínimo 8 caracteres)
+    // Caso 12: Política de contraseñas (mínimo 12 caracteres, número y símbolo, máx 72 bytes)
     // -----------------------------------------------------------------
-    console.log("[caso 12] Verificando validación de longitud mínima de contraseña (8 caracteres)...");
-    const resPassCorta = await fetch(`${urlApi}/api/autenticacion/restablecer-contrasena`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        token: token2,
-        contrasena: "12345", // Menor a 8 caracteres
-      }),
-    });
-    assert.equal(resPassCorta.status, 422, "Debe responder 422 por validación de esquema con contraseña menor a 8 caracteres");
+    console.log("[caso 12] Verificando validación de política de contraseña (12-72 bytes, número y símbolo)...");
+    limitadorRestablecerIp.reiniciar();
+    for (const claveInvalida of ["12345", "SoloLetras1234", "SoloLetras!!!!", "A1!".padEnd(73, "x")]) {
+      const resPassInvalida = await fetch(`${urlApi}/api/autenticacion/restablecer-contrasena`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: token2,
+          contrasena: claveInvalida,
+        }),
+      });
+      assert.equal(resPassInvalida.status, 422, `Debe responder 422 para contraseña inválida '${claveInvalida}'`);
+    }
 
     console.log("\n[casos-recuperacion] ✅ Todos los 12 casos de prueba pasaron exitosamente.");
   } finally {

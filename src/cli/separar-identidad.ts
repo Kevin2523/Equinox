@@ -2,6 +2,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { validarContrasenaNuevaPolitica } from "../utilidades/contrasena.js";
 
 const esquemaUuid = z.string().uuid();
 const esquemaCorreo = z.string().trim().email().max(254);
@@ -35,10 +36,7 @@ function normalizarCorreo(correo: string): string {
 }
 
 function validarContrasenaNueva(contrasena: string): string {
-  if (typeof contrasena !== "string" || contrasena.length < 8 || contrasena.length > 128) {
-    throw new Error("La contraseña de la cuenta destino debe tener entre 8 y 128 caracteres.");
-  }
-  return contrasena;
+  return validarContrasenaNuevaPolitica(contrasena);
 }
 
 async function leerContrasenaOculta(promptTexto: string): Promise<string> {
@@ -98,7 +96,7 @@ async function leerContrasenaOculta(promptTexto: string): Promise<string> {
 
 async function solicitarContrasenaInteractiva(correoDestino: string): Promise<string> {
   const primera = await leerContrasenaOculta(
-    `Ingresa la contraseña para la nueva cuenta '${correoDestino}' (mín. 8 caracteres): `
+    `Ingresa la contraseña para la nueva cuenta '${correoDestino}' (mín. 12 caracteres, un número y un símbolo): `
   );
   validarContrasenaNueva(primera);
 

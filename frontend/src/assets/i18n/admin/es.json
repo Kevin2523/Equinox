@@ -133,6 +133,8 @@
   "admin.acceso.errorRateLimit": "Demasiados intentos. Espera un momento antes de reintentar.",
   "admin.acceso.errorCredenciales401": "Credenciales o código de verificación inválidos.",
   "admin.acceso.errorPermisos403": "Esta cuenta no tiene permisos de ADMIN_GLOBAL.",
+  "admin.acceso.errorPoliticaRestablecimiento": "Tu contraseña actual no cumple con la política de seguridad vigente (mínimo 12 caracteres, al menos un número y un símbolo). Debes restablecerla para continuar.",
+  "admin.acceso.irRecuperarContrasena": "Solicitar enlace de restablecimiento",
 
   "admin.resumen.titulo": "Resumen de plataforma",
   "admin.resumen.subtitulo": "Estado operativo de Equinox.",

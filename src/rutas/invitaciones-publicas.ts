@@ -9,6 +9,7 @@ import { registrarActividad } from "../utilidades/actividad.js";
 import { hashTokenInvitacion } from "../utilidades/invitaciones.js";
 import { LimitadorMemoria } from "../middleware/rate-limit.js";
 import { hooksPruebas } from "../utilidades/hooks-pruebas.js";
+import { esquemaContrasenaNueva } from "../utilidades/contrasena.js";
 
 export const rutasInvitacionesPublicas = Router();
 
@@ -66,7 +67,7 @@ export function generarClaveIpTokenHash(req: { ip?: string; params: { token?: st
 const esquemaAceptarNuevo = z.object({
   nombre: z.string().min(2),
   apellido: z.string().optional(),
-  contrasena: z.string().min(8),
+  contrasena: esquemaContrasenaNueva,
   idioma: z.enum(IDIOMAS_SOPORTADOS).optional(),
 });
 
