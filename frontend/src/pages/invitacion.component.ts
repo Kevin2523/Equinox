@@ -6,11 +6,12 @@ import { ConsultaInvitacionPublica, DatosAceptarInvitacion } from '../models/inv
 import { InvitacionesApiService } from '../services/invitaciones-api.service';
 import { I18nService } from '../state/i18n.service';
 import { TPipe } from '../shared/t.pipe';
+import { PoliticaContrasenaDirective } from '../shared/politica-contrasena.directive';
 
 @Component({
   selector: 'app-invitacion',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TPipe],
+  imports: [CommonModule, FormsModule, RouterLink, TPipe, PoliticaContrasenaDirective],
   templateUrl: './invitacion.component.html',
   styleUrl: './invitacion.component.css'
 })

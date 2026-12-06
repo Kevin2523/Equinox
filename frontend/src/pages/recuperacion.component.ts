@@ -7,13 +7,14 @@ import { firstValueFrom } from 'rxjs';
 import { API_ORIGIN, obtenerBaseApi } from '../auth/api.config';
 import { I18nService } from '../state/i18n.service';
 import { TPipe } from '../shared/t.pipe';
+import { PoliticaContrasenaDirective } from '../shared/politica-contrasena.directive';
 
 export type FaseRecuperacion = 'solicitud' | 'validando' | 'restablecer' | 'invalido' | 'exito';
 
 @Component({
   selector: 'app-recuperacion',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TPipe],
+  imports: [CommonModule, FormsModule, RouterLink, TPipe, PoliticaContrasenaDirective],
   templateUrl: './recuperacion.component.html',
   styleUrls: ['./recuperacion.component.css']
 })

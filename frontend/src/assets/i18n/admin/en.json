@@ -133,6 +133,8 @@
   "admin.acceso.errorRateLimit": "Too many attempts. Wait a moment before retrying.",
   "admin.acceso.errorCredenciales401": "Invalid credentials or verification code.",
   "admin.acceso.errorPermisos403": "This account does not have ADMIN_GLOBAL permissions.",
+  "admin.acceso.errorPoliticaRestablecimiento": "Your current password does not meet the current security policy (at least 12 characters, including a number and a symbol). You must reset it to continue.",
+  "admin.acceso.irRecuperarContrasena": "Request password reset link",
 
   "admin.resumen.titulo": "Platform overview",
   "admin.resumen.subtitulo": "Operational status of Equinox.",

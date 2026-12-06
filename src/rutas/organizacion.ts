@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../prisma.js";
 import { exigirRolOrganizacion } from "../middleware/autenticacion.js";
+import { urlHttpSegura } from "../utilidades/validacion.js";
 import type { SolicitudAutenticada } from "../tipos.js";
 
 const textoOpcionalNulable = (max: number) =>
@@ -26,7 +27,7 @@ const esquema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v === "" ? null : v)),
-  logoUrl: z.string().url().optional().nullable(),
+  logoUrl: z.preprocess((val) => (val === "" ? null : val), urlHttpSegura.optional().nullable()),
   colorPrimario: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   colorSecundario: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   // La tipografía del portal es fija en el producto; no se acepta cambio vía API (campo legado en DB).

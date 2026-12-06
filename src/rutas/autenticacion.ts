@@ -35,6 +35,12 @@ import {
   hashTokenRecuperacionMfa,
   verificarCodigoTotp,
 } from "../utilidades/mfa.js";
+import {
+  CODIGO_RESTABLECIMIENTO_REQUERIDO,
+  cumplePoliticaContrasena,
+  esquemaContrasenaNueva,
+  MENSAJE_POLITICA_CONTRASENA_RESTABLECIMIENTO,
+} from "../utilidades/contrasena.js";
 
 export const rutasAutenticacion = Router();
 
@@ -141,7 +147,7 @@ const esquemaSolicitarRecuperacion = z.object({
 
 const esquemaRestablecerContrasena = z.object({
   token: z.string().min(10).max(512),
-  contrasena: z.string().min(8).max(128),
+  contrasena: esquemaContrasenaNueva,
 });
 
 // Hash bcrypt ficticio válido para mitigar ataques de timing / enumeración de cuentas
@@ -149,7 +155,7 @@ const HASH_FICTICIO_BCRYPT = "$2a$12$e80yq9e/tGf0zE1k7oW79.vN80n7P83XQh3q3w3o5sE
 
 const cuentaRegistro = z.object({
   correo: z.string().email().max(254),
-  contrasena: z.string().min(8).max(128),
+  contrasena: esquemaContrasenaNueva,
   nombre: z.string().min(2).max(120),
   apellido: z.string().max(120).optional(),
   nombreEstudio: z.string().min(2).max(160),
@@ -351,6 +357,18 @@ rutasAutenticacion.post(
 
       // Login con credenciales válidas: limpiar contador de fallos de la cuenta
       await limitadorLoginCuenta.reiniciarClave(claveCuenta);
+
+      // Evaluar política vigente únicamente tras verificar bcrypt exitoso.
+      // Si la cuenta tiene una contraseña heredada débil, exigir restablecimiento sin emitir sesión ni desafío MFA.
+      if (!cumplePoliticaContrasena(datos.contrasena)) {
+        return res.status(403).json({
+          error: MENSAJE_POLITICA_CONTRASENA_RESTABLECIMIENTO,
+          codigo: CODIGO_RESTABLECIMIENTO_REQUERIDO,
+          requiereRestablecimientoContrasena: true,
+          rutaRecuperacion: "/recuperar-contrasena",
+          rutaSolicitarRecuperacion: "/api/autenticacion/solicitar-recuperacion",
+        });
+      }
 
       // Construir contextos disponibles seguros
       const esAdminGlobal = usuario.rolPlataforma === "ADMIN_GLOBAL";

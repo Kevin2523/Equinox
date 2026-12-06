@@ -23,6 +23,7 @@ export class LoginComponent {
   mostrarContrasena = false;
   enviado = false;
   cargando = false;
+  requiereRestablecimiento = false;
   private errorKey = '';
   opciones: OpcionContexto[] = [];
 
@@ -54,12 +55,14 @@ export class LoginComponent {
     this.opciones = [];
     this.contrasena = '';
     this.errorKey = '';
+    this.requiereRestablecimiento = false;
     this.enviado = false;
   }
 
   private async iniciar(seleccion?: SeleccionContexto): Promise<void> {
     this.cargando = true;
     this.errorKey = '';
+    this.requiereRestablecimiento = false;
     try {
       await this.auth.iniciar(this.correo, this.contrasena, seleccion);
       this.contrasena = '';
@@ -70,6 +73,13 @@ export class LoginComponent {
         this.opciones = [...conflicto.contextos.organizaciones, ...conflicto.contextos.clientes];
       } else if (error?.status === 401) {
         this.errorKey = 'publico.login.errorCredenciales';
+      } else if (
+        error?.status === 403 &&
+        (error?.error?.codigo === 'RESTABLECIMIENTO_CONTRASENA_REQUERIDO' ||
+          error?.error?.requiereRestablecimientoContrasena === true)
+      ) {
+        this.requiereRestablecimiento = true;
+        this.errorKey = 'publico.login.errorPoliticaRestablecimiento';
       } else if (error?.status === 403) {
         this.errorKey = 'publico.login.errorContexto';
       } else {

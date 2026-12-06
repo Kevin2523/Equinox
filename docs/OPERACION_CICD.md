@@ -60,7 +60,7 @@ Para habilitar CD real se requiere definir y configurar:
    - `STAGING_SSH_USER` / `PROD_SSH_USER`
    - `STAGING_SSH_PORT` / `PROD_SSH_PORT` (opcional, por defecto `22`)
    - `STAGING_SSH_KEY` / `PROD_SSH_KEY` (clave privada dedicada de despliegue, nunca compartida en el repo)
-   - `STAGING_SSH_KNOWN_HOSTS` / `PROD_SSH_KNOWN_HOSTS` (recomendado; salida de `ssh-keyscan`)
+   - `STAGING_SSH_KNOWN_HOSTS` / `PROD_SSH_KNOWN_HOSTS` (obligatorio si se habilita SSH deploy; salida verificada de `ssh-keyscan`, sin fallback TOFU)
    - `STAGING_APP_DIR` / `PROD_APP_DIR` (ruta absoluta en el servidor donde residen `compose.yml`, `compose.prod.yml` y `.env`)
    - `GHCR_READ_USER` y `GHCR_READ_TOKEN` (PAT con `read:packages` si el paquete GHCR es privado y el token de workflow no basta en el host remoto).
 4. **Preparación del servidor destino**:
@@ -168,3 +168,15 @@ Dado que el servidor Ubuntu casero opera tras NAT con **Cloudflare Tunnel** (sin
 2. **Disponibilidad de GHCR y Sigstore (Rekor/Fulcio)**: Si `ghcr.io` o Sigstore están degradados, el timer abortará sin afectar los contenedores en ejecución (`fail-closed`).
 3. **Privilegios de `systemd` + `docker.sock`**: El servicio `equinox-cd@.service` corre como `root` para operar Docker sin meter a `kevin` en el grupo `docker`. Mitigación: script y `.env` propiedad de `root:root` (`0750`/`0600`) y verificación estricta de firma Cosign antes de hacer `pull`/`up`.
 4. **Operación manual con `sudo` interactivo**: Para inspección manual de logs (`journalctl -u equinox-cd@production`) o backups, `kevin` seguirá usando `sudo` interactivo; no se debilita la seguridad de SSH ni del agente en Windows.
+
+---
+
+## 6. Hardening de Supply Chain CI/CD (`develop`)
+
+Para reducir la superficie de compromiso en `.github/workflows/*.yml` sin alterar el flujo pull-based GHCR/Cosign, los `environment` ni los tags de imagen:
+
+1. **Pinning de GitHub Actions de terceros a commit SHA verificable**: todas las acciones externas en `ci.yml`, `cd-staging.yml` y `cd-production.yml` (`actions/checkout`, `actions/setup-node`, `docker/setup-buildx-action`, `docker/build-push-action`, `docker/login-action`, `docker/metadata-action`, `sigstore/cosign-installer` y `webfactory/ssh-agent`) están fijadas a su commit SHA completo de 40 caracteres con comentario de versión legible (`# vX.Y.Z`).
+2. **Pinning de Gitleaks a digest inmutable**: `secret-scan` en `ci.yml` ejecuta `zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` en lugar del tag mutable `:latest`.
+3. **Endurecimiento de jobs SSH (`deploy-staging` y `deploy-production`, deshabilitados por flags)**:
+   - Se eliminó el fallback TOFU (`ssh-keyscan`) y se exige `STAGING_SSH_KNOWN_HOSTS` / `PROD_SSH_KNOWN_HOSTS` (`fail-closed` con `chmod 600 ~/.ssh/known_hosts`).
+   - `GHCR_TOKEN` se transmite al script remoto por `stdin` y se limpia con `unset GHCR_TOKEN` tras `docker login --password-stdin`, evitando exponer el token en argumentos de línea de comandos o listados de procesos (`ps` / `/proc/<pid>/cmdline`).
