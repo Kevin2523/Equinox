@@ -260,7 +260,9 @@
                     name="contrasena"
                     [(ngModel)]="datos.contrasena"
                     required
-                    minlength="8"
+                    minlength="12"
+                    maxlength="72"
+                    appPoliticaContrasena
                     autocomplete="new-password"
                     [placeholder]="'publico.invitacion.contrasenaPlaceholder' | t"
                     #passCtrl="ngModel"

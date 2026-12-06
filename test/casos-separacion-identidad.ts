@@ -222,7 +222,7 @@ export async function ejecutarCasosSeparacionIdentidad() {
       contrasenaDestino: "corta",
       confirmar: true,
     }),
-    /entre 8 y 128/i
+    /entre 12 y 72 caracteres/i
   );
 
   // Crear otro ADMIN_GLOBAL temporal para comprobar que no se permite transferir a otro ADMIN_GLOBAL

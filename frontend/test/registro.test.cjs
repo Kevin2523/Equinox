@@ -45,6 +45,7 @@ function loadRegistroComponent() {
     if (id === '../auth/api.config') return { API_ORIGIN: 'http://localhost:3000' };
     if (id === '../state/i18n.service') return { I18nService: class {} };
     if (id === '../shared/t.pipe') return { TPipe: class {} };
+    if (id === '../shared/politica-contrasena.directive') return { PoliticaContrasenaDirective: class {} };
     throw new Error(`Import no simulado: ${id}`);
   };
 
@@ -210,4 +211,46 @@ test('resolverMensajeError distingue validación 422, error de servidor 500 y de
     comp.resolverMensajeError({ status: 0, name: 'HttpErrorResponse' }),
     'No se pudo conectar con el servidor de Equinox. Verifica que el servicio API esté activo e inténtalo de nuevo.'
   );
+});
+
+function loadPoliticaContrasena() {
+  const utilPath = path.resolve(__dirname, '../src/utils/contrasena.util.ts');
+  const utilCode = ts.transpileModule(fs.readFileSync(utilPath, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const utilModule = { exports: {} };
+  vm.runInNewContext(utilCode, { module: utilModule, exports: utilModule.exports, TextEncoder, console });
+
+  const dirPath = path.resolve(__dirname, '../src/shared/politica-contrasena.directive.ts');
+  const dirCode = ts.transpileModule(fs.readFileSync(dirPath, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true }
+  }).outputText;
+  const dirModule = { exports: {} };
+  const dirRequire = (id) => {
+    if (id === '@angular/core') return { Directive: () => (t) => t };
+    if (id === '@angular/forms') return { NG_VALIDATORS: 'NG_VALIDATORS' };
+    if (id === '../utils/contrasena.util') return utilModule.exports;
+    throw new Error(`Import no simulado: ${id}`);
+  };
+  vm.runInNewContext(dirCode, { module: dirModule, exports: dirModule.exports, require: dirRequire, console });
+
+  return {
+    cumplePoliticaContrasena: utilModule.exports.cumplePoliticaContrasena,
+    PoliticaContrasenaDirective: dirModule.exports.PoliticaContrasenaDirective
+  };
+}
+
+test('PoliticaContrasenaDirective y cumplePoliticaContrasena validan longitud (12-72 bytes), número y símbolo', () => {
+  const { cumplePoliticaContrasena, PoliticaContrasenaDirective } = loadPoliticaContrasena();
+  const directiva = new PoliticaContrasenaDirective();
+
+  assert.equal(cumplePoliticaContrasena('Abcdef1234!'), false);
+  assert.equal(cumplePoliticaContrasena('Abcdefghijk!'), false);
+  assert.equal(cumplePoliticaContrasena('Abcdef123456'), false);
+  assert.equal(cumplePoliticaContrasena('A1!'.padEnd(73, 'x')), false);
+  assert.equal(cumplePoliticaContrasena('ClaveSegura1!'), true);
+
+  assert.equal(directiva.validate({ value: '' }), null);
+  assert.equal(directiva.validate({ value: 'Debil123!' })?.politicaContrasena, true);
+  assert.equal(directiva.validate({ value: 'ClaveSegura1!' }), null);
 });

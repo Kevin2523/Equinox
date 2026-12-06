@@ -84,6 +84,9 @@
       </button>
 
       <div class="admin-auth-links">
+        <a *ngIf="requiereRestablecimientoContrasena" routerLink="/recuperar-contrasena" class="admin-link-btn">
+          {{ 'admin.acceso.irRecuperarContrasena' | t }}
+        </a>
         <button type="button" class="admin-link-btn" (click)="paso = 'RECUPERAR_MFA'; error = ''; mensajeExito = ''">
           {{ 'admin.acceso.perdisteMfa' | t }}
         </button>

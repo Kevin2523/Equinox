@@ -7,6 +7,7 @@ import { TipoFreelance } from '../auth/auth.model';
 import { API_ORIGIN } from '../auth/api.config';
 import { I18nService } from '../state/i18n.service';
 import { TPipe } from '../shared/t.pipe';
+import { PoliticaContrasenaDirective } from '../shared/politica-contrasena.directive';
 
 const CLAVES_CAMPO: Record<string, string> = {
   correo: 'publico.registro.campoCorreo',
@@ -21,7 +22,7 @@ const CLAVES_CAMPO: Record<string, string> = {
 @Component({
   selector: 'app-registro',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TPipe],
+  imports: [CommonModule, FormsModule, RouterLink, TPipe, PoliticaContrasenaDirective],
   templateUrl: './registro.component.html',
   styleUrls: ['./registro.component.css']
 })

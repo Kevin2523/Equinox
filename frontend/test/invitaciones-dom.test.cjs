@@ -277,7 +277,7 @@ test('DOM: error público recuperable y aceptación sin sesión automática', { 
   await click('.invitation-card .auth-error button');
   (await take('GET', '/api/invitaciones/token-ficticio')).reply(200, publica);
   await waitDOM(visible('#invite-nombre'));
-  await fill('#invite-nombre', 'Persona ficticia'); await fill('#invite-password', 'clave-ficticia');
+  await fill('#invite-nombre', 'Persona ficticia'); await fill('#invite-password', 'ClaveFicticia1!');
   await evaluate('document.querySelector(".invitation-card form").requestSubmit()');
   (await take('POST', '/api/invitaciones/token-ficticio/aceptar')).reply(422, { error: 'Datos inválidos' });
   await waitDOM('!!document.querySelector("form .auth-error") && !document.querySelector("form button[type=submit]").disabled');

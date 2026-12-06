@@ -161,7 +161,13 @@
           </div>
         </div>
 
-        <p class="auth-error" role="alert" *ngIf="error">{{ error }}</p>
+        <p class="auth-error" role="alert" *ngIf="error">
+          {{ error }}
+          <ng-container *ngIf="requiereRestablecimiento">
+            <br>
+            <a routerLink="/recuperar-contrasena" class="forgot-link">{{ 'publico.login.irRecuperarContrasena' | t }}</a>
+          </ng-container>
+        </p>
 
         <button class="btn-submit" type="submit" [disabled]="cargando">
           <span>{{ cargando ? ('publico.login.validando' | t) : ('publico.login.entrar' | t) }}</span>
@@ -186,7 +192,13 @@
             <span class="context-desc">{{ (opcion.tipoAcceso === 'ORGANIZACION' ? 'publico.login.espacioTrabajo' : 'publico.login.portalCliente') | t }} · {{ opcion.rol }}</span>
           </button>
         </div>
-        <p class="auth-error" role="alert" *ngIf="error">{{ error }}</p>
+        <p class="auth-error" role="alert" *ngIf="error">
+          {{ error }}
+          <ng-container *ngIf="requiereRestablecimiento">
+            <br>
+            <a routerLink="/recuperar-contrasena" class="forgot-link">{{ 'publico.login.irRecuperarContrasena' | t }}</a>
+          </ng-container>
+        </p>
         <button class="btn-back" type="button" (click)="volver()">{{ 'publico.login.usarOtraCuenta' | t }}</button>
       </div>
     </div>
