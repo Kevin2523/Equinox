@@ -42,7 +42,7 @@ jobs:
       image_tag: sha-${{ github.sha }}
     steps:
       - name: Checkout repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Validar que github.sha es el HEAD actual de develop
         run: |
@@ -53,13 +53,13 @@ jobs:
           fi
 
       - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Instalar Cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
 
       - name: Iniciar sesión en GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -67,7 +67,7 @@ jobs:
 
       - name: Metadatos imagen Backend
         id: meta_backend
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/equinox-backend
           tags: |
@@ -75,7 +75,7 @@ jobs:
 
       - name: Build y Push imagen Backend
         id: build_backend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ env.BACKEND_CONTEXT }}
           file: ${{ env.BACKEND_DOCKERFILE }}
@@ -88,7 +88,7 @@ jobs:
 
       - name: Metadatos imagen Migrator
         id: meta_migrator
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/equinox-migrator
           tags: |
@@ -96,7 +96,7 @@ jobs:
 
       - name: Build y Push imagen Migrator
         id: build_migrator
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ env.BACKEND_CONTEXT }}
           file: ${{ env.BACKEND_DOCKERFILE }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: Metadatos imagen Frontend
         id: meta_frontend
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/equinox-frontend
           tags: |
@@ -117,7 +117,7 @@ jobs:
 
       - name: Build y Push imagen Frontend
         id: build_frontend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ env.FRONTEND_CONTEXT }}
           file: ${{ env.FRONTEND_DOCKERFILE }}
@@ -193,7 +193,7 @@ jobs:
       - name: Validar secretos obligatorios de Staging
         run: |
           missing=0
-          for var in SSH_HOST SSH_USER APP_DIR; do
+          for var in SSH_HOST SSH_USER SSH_KNOWN_HOSTS APP_DIR; do
             if [ -z "${!var}" ]; then
               echo "::error::Falta el secret obligatorio para staging: $var"
               missing=1
@@ -206,31 +206,34 @@ jobs:
           exit "$missing"
 
       - name: Configurar agente SSH
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
         with:
           ssh-private-key: ${{ secrets.STAGING_SSH_KEY }}
 
       - name: Configurar known_hosts
         run: |
+          if [ -z "$SSH_KNOWN_HOSTS" ]; then
+            echo "::error::Falta el secret obligatorio STAGING_SSH_KNOWN_HOSTS (prohibido fallback TOFU con ssh-keyscan)."
+            exit 1
+          fi
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          if [ -n "$SSH_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-            chmod 644 ~/.ssh/known_hosts
-          else
-            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
-          fi
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
       - name: Desplegar contenedores y ejecutar migraciones en Staging
         run: |
-          ssh -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" \
-            "APP_DIR='${APP_DIR}' BACKEND_IMAGE='${BACKEND_IMAGE}' MIGRATOR_IMAGE='${MIGRATOR_IMAGE}' FRONTEND_IMAGE='${FRONTEND_IMAGE}' IMAGE_TAG='${IMAGE_TAG}' GHCR_USER='${GHCR_USER}' GHCR_TOKEN='${GHCR_TOKEN}' FRONTEND_BIND_IP='${FRONTEND_BIND_IP}' FRONTEND_PORT='${FRONTEND_PORT}' bash -s" <<'EOF'
+          {
+            printf '%s\n' 'IFS= read -r GHCR_TOKEN'
+            printf '%s\n' "$GHCR_TOKEN"
+            cat <<'EOF'
           set -euo pipefail
           cd "$APP_DIR"
           BACKEND_IMAGE=$(printf '%s' "$BACKEND_IMAGE" | tr '[:upper:]' '[:lower:]')
           MIGRATOR_IMAGE=$(printf '%s' "$MIGRATOR_IMAGE" | tr '[:upper:]' '[:lower:]')
           FRONTEND_IMAGE=$(printf '%s' "$FRONTEND_IMAGE" | tr '[:upper:]' '[:lower:]')
-          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          unset GHCR_TOKEN
           export BACKEND_IMAGE MIGRATOR_IMAGE FRONTEND_IMAGE IMAGE_TAG
           ENV_BIND_IP=""
           ENV_PORT=""
@@ -253,3 +256,5 @@ jobs:
           curl -fsS "http://${CHECK_HOST}:${CHECK_PORT}/nginx-salud" >/dev/null
           curl -fsS "http://${CHECK_HOST}:${CHECK_PORT}/salud/listo" >/dev/null
           EOF
+          } | ssh -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" \
+            "APP_DIR='${APP_DIR}' BACKEND_IMAGE='${BACKEND_IMAGE}' MIGRATOR_IMAGE='${MIGRATOR_IMAGE}' FRONTEND_IMAGE='${FRONTEND_IMAGE}' IMAGE_TAG='${IMAGE_TAG}' GHCR_USER='${GHCR_USER}' FRONTEND_BIND_IP='${FRONTEND_BIND_IP}' FRONTEND_PORT='${FRONTEND_PORT}' bash -s"
