@@ -238,7 +238,7 @@ export async function ejecutarBloqueos(ctx: Contexto): Promise<number> {
     });
   }
 
-  await caso("LimitadorMemoria real conserva contadores y libera solo expirados", async () => {
+  await caso("LimitadorMemoria real conserva bloqueados y evicta solo no bloqueados al saturar", async () => {
     const l = new LimitadorMemoria(1000, 2, "Espere", 2);
     const ejecutar = async (clave: string) => {
       let pasa = false, status = 200;
@@ -254,18 +254,20 @@ export async function ejecutarBloqueos(ctx: Contexto): Promise<number> {
       assert.equal((await ejecutar("activa")).pasa, true);
       hooksPruebas.fijarReloj(new Date(ahora.getTime() + 500));
       assert.equal((await ejecutar("segunda")).pasa, true);
-      const rechazo = await ejecutar("tercera");
-      assert.equal(rechazo.status, 429);
-      assert.equal(rechazo.pasa, false);
-      assert.equal(rechazo.headers["Retry-After"], "1");
+      // "segunda" (no bloqueada) se evicta para dar paso a "tercera", mientras "activa" (bloqueada) permanece
+      const tercera = await ejecutar("tercera");
+      assert.equal(tercera.pasa, true);
       assert.equal((await ejecutar("activa")).status, 429);
       assert.equal(l.tamano(), 2);
-      hooksPruebas.fijarReloj(new Date(ahora.getTime() + 1000));
+      // Si todas las entradas están bloqueadas (tercera también alcanza límite), nueva clave recibe 429
       assert.equal((await ejecutar("tercera")).pasa, true);
+      const cuarta = await ejecutar("cuarta");
+      assert.equal(cuarta.status, 429);
+      assert.equal(cuarta.pasa, false);
+      assert.equal(cuarta.headers["Retry-After"], "1");
+      hooksPruebas.fijarReloj(new Date(ahora.getTime() + 1000));
+      assert.equal((await ejecutar("cuarta")).pasa, true);
       assert.equal(l.tamano(), 2);
-      assert.equal((await ejecutar("segunda")).pasa, true);
-      assert.equal((await ejecutar("segunda")).status, 429);
-      assert.equal((await ejecutar("cuarta")).status, 429);
     } finally { l.detener(); }
   });
 

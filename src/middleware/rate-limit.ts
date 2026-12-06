@@ -89,11 +89,24 @@ export class AlmacenMemoriaRateLimit implements AlmacenRateLimit {
         this.limpiarExpiradas();
       }
       if (this.almacenes.size >= capacidadMax) {
+        let claveEvictar: string | null = null;
+        let expiraEvictar = Infinity;
         let primeraExpiracion = ahora + ventanaMs;
-        for (const vigente of this.almacenes.values()) {
+
+        for (const [claveExistente, vigente] of this.almacenes.entries()) {
           primeraExpiracion = Math.min(primeraExpiracion, vigente.expiraEn);
+          // Solo evictar entradas no bloqueadas para evitar evasión de bloqueos activos por saturación
+          if (vigente.cuenta < limiteMax && vigente.expiraEn < expiraEvictar) {
+            expiraEvictar = vigente.expiraEn;
+            claveEvictar = claveExistente;
+          }
         }
-        return { permitido: false, cuenta: limiteMax + 1, expiraEn: primeraExpiracion };
+
+        if (claveEvictar !== null) {
+          this.almacenes.delete(claveEvictar);
+        } else {
+          return { permitido: false, cuenta: limiteMax + 1, expiraEn: primeraExpiracion };
+        }
       }
 
       entrada = { cuenta: 1, expiraEn: ahora + ventanaMs };
@@ -153,7 +166,7 @@ export class AlmacenRedisRateLimit implements AlmacenRateLimit {
           ? tlsConnect({ host, port: puerto })
           : netConnect({ host, port: puerto });
 
-      let buffer = "";
+      let buffer = Buffer.alloc(0);
       const resultados: Array<string | number | null> = [];
       let resuelto = false;
 
@@ -169,40 +182,70 @@ export class AlmacenRedisRateLimit implements AlmacenRateLimit {
         socket.write(payload);
       });
 
-      socket.on("data", (chunk) => {
-        buffer += chunk.toString("utf8");
-        const lineas = buffer.split("\r\n");
-        while (resultados.length < todos.length && lineas.length > 1) {
-          const linea = lineas.shift()!;
-          if (linea.startsWith("+")) {
-            resultados.push(linea.slice(1));
-          } else if (linea.startsWith(":")) {
-            resultados.push(Number(linea.slice(1)));
-          } else if (linea.startsWith("$-1")) {
-            resultados.push(null);
-          } else if (linea.startsWith("$")) {
-            const len = Number(linea.slice(1));
-            const valor = lineas.shift();
-            if (valor === undefined) {
-              lineas.unshift(linea);
-              break;
-            }
-            resultados.push(valor.slice(0, len));
-          } else if (linea.startsWith("-")) {
+      socket.on("data", (chunk: Buffer) => {
+        if (resuelto) return;
+        buffer = Buffer.concat([buffer, chunk]);
+
+        while (resultados.length < todos.length) {
+          if (buffer.length === 0) break;
+          const tipo = buffer[0];
+          const finLinea = buffer.indexOf("\r\n", 1);
+          if (finLinea === -1) break;
+
+          if (tipo === 0x2b /* '+' */) {
+            resultados.push(buffer.subarray(1, finLinea).toString("utf8"));
+            buffer = buffer.subarray(finLinea + 2);
+          } else if (tipo === 0x3a /* ':' */) {
+            resultados.push(Number(buffer.subarray(1, finLinea).toString("utf8")));
+            buffer = buffer.subarray(finLinea + 2);
+          } else if (tipo === 0x2d /* '-' */) {
+            const msgError = buffer.subarray(1, finLinea).toString("utf8");
             clearTimeout(timer);
             resuelto = true;
             socket.destroy();
-            reject(new Error(`Error Redis: ${linea.slice(1)}`));
+            reject(new Error(`Error Redis: ${msgError}`));
+            return;
+          } else if (tipo === 0x24 /* '$' */) {
+            const len = Number(buffer.subarray(1, finLinea).toString("utf8"));
+            if (!Number.isInteger(len) || len < -1) {
+              clearTimeout(timer);
+              resuelto = true;
+              socket.destroy();
+              reject(new Error("Longitud RESP2 inválida"));
+              return;
+            }
+            if (len === -1) {
+              resultados.push(null);
+              buffer = buffer.subarray(finLinea + 2);
+            } else {
+              const inicioDatos = finLinea + 2;
+              const finDatos = inicioDatos + len;
+              if (buffer.length < finDatos + 2) break;
+              resultados.push(buffer.subarray(inicioDatos, finDatos).toString("utf8"));
+              buffer = buffer.subarray(finDatos + 2);
+            }
+          } else {
+            clearTimeout(timer);
+            resuelto = true;
+            socket.destroy();
+            reject(new Error(`Prefijo RESP2 no soportado: ${String.fromCharCode(tipo)}`));
             return;
           }
         }
-        buffer = lineas.join("\r\n");
 
         if (resultados.length >= todos.length && !resuelto) {
           clearTimeout(timer);
           resuelto = true;
           socket.end();
           resolve(password ? resultados.slice(1) : resultados);
+        }
+      });
+
+      socket.on("close", () => {
+        if (!resuelto) {
+          clearTimeout(timer);
+          resuelto = true;
+          reject(new Error("Conexión Redis cerrada antes de completar la respuesta"));
         }
       });
 
@@ -236,6 +279,12 @@ export class AlmacenRedisRateLimit implements AlmacenRateLimit {
     // En Redis no ejecutamos FLUSHDB por seguridad; solo las claves conocidas se reinician por clave.
   }
 
+  private static readonly SCRIPT_INCREMENTAR_LUA =
+    "local c = redis.call('INCR', KEYS[1]); " +
+    "local t = redis.call('PTTL', KEYS[1]); " +
+    "if c == 1 or t < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); t = tonumber(ARGV[1]); end; " +
+    "return c .. ':' .. t";
+
   async incrementar(
     clave: string,
     ventanaMs: number,
@@ -243,15 +292,17 @@ export class AlmacenRedisRateLimit implements AlmacenRateLimit {
     _capacidadMax: number
   ): Promise<ResultadoIncrementoRateLimit> {
     const k = `${this.prefijo}${clave}`;
-    const [cuentaRaw, ttlRaw] = await this.ejecutarComandos([
-      ["INCR", k],
-      ["PTTL", k],
+    const [respuesta] = await this.ejecutarComandos([
+      ["EVAL", AlmacenRedisRateLimit.SCRIPT_INCREMENTAR_LUA, "1", k, String(ventanaMs)],
     ]);
-    const cuenta = Number(cuentaRaw || 1);
-    let ttlMs = typeof ttlRaw === "number" ? ttlRaw : -1;
-    if (cuenta === 1 || ttlMs < 0) {
-      await this.ejecutarComandos([["PEXPIRE", k, String(ventanaMs)]]);
-      ttlMs = ventanaMs;
+    if (typeof respuesta !== "string" || !respuesta.includes(":")) {
+      throw new Error("Respuesta inválida de Redis en incremento atómico");
+    }
+    const [cuentaStr, ttlStr] = respuesta.split(":");
+    const cuenta = Number(cuentaStr);
+    const ttlMs = Number(ttlStr);
+    if (!Number.isFinite(cuenta) || !Number.isFinite(ttlMs)) {
+      throw new Error("Valores numéricos inválidos de Redis en incremento atómico");
     }
     const ahora = Date.now();
     return {
@@ -272,6 +323,7 @@ export function crearAlmacenRateLimitPredeterminado(prefijo = "equinox:rl:"): Al
 
 export class LimitadorMemoria {
   private readonly almacen: AlmacenRateLimit;
+  private almacenRespaldo: AlmacenMemoriaRateLimit | null = null;
   private capacidadPrueba: number | null = null;
 
   constructor(
@@ -287,14 +339,26 @@ export class LimitadorMemoria {
     );
   }
 
+  private obtenerRespaldo(): AlmacenMemoriaRateLimit {
+    if (this.almacen instanceof AlmacenMemoriaRateLimit) {
+      return this.almacen;
+    }
+    if (!this.almacenRespaldo) {
+      this.almacenRespaldo = new AlmacenMemoriaRateLimit();
+    }
+    return this.almacenRespaldo;
+  }
+
   limpiarExpiradas(): void {
     if (this.almacen instanceof AlmacenMemoriaRateLimit) {
       this.almacen.limpiarExpiradas();
     }
+    this.almacenRespaldo?.limpiarExpiradas();
   }
 
   detener(): void {
     this.almacen.detener();
+    this.almacenRespaldo?.detener();
   }
 
   tamano(): number {
@@ -304,11 +368,13 @@ export class LimitadorMemoria {
   reiniciar(): void {
     if (estanHooksHabilitados()) {
       void this.almacen.reiniciarTodo();
+      this.almacenRespaldo?.reiniciarTodo();
     }
   }
 
   async reiniciarClave(clave: string): Promise<void> {
     await this.almacen.reiniciarClave(clave);
+    this.almacenRespaldo?.reiniciarClave(clave);
   }
 
   configurarCapacidadPrueba(capacidad: number | null): void {
@@ -324,7 +390,13 @@ export class LimitadorMemoria {
   }
 
   async verificarBloqueado(clave: string): Promise<{ bloqueado: boolean; retryAfterSeg?: number }> {
-    const entrada = await this.almacen.consultar(clave);
+    let entrada: EntradaRateLimit | null;
+    try {
+      entrada = await this.almacen.consultar(clave);
+    } catch (err) {
+      console.error("[RATE_LIMIT] Error al consultar almacén; usando respaldo en memoria:", err);
+      entrada = this.obtenerRespaldo().consultar(clave);
+    }
     const ahora = hooksPruebas.obtenerAhora().getTime();
     if (!entrada || entrada.expiraEn <= ahora) {
       return { bloqueado: false };
@@ -339,7 +411,12 @@ export class LimitadorMemoria {
   }
 
   async registrarIntento(clave: string): Promise<ResultadoIncrementoRateLimit> {
-    return this.almacen.incrementar(clave, this.ventanaMs, this.limiteMax, this.obtenerCapacidad());
+    try {
+      return await this.almacen.incrementar(clave, this.ventanaMs, this.limiteMax, this.obtenerCapacidad());
+    } catch (err) {
+      console.error("[RATE_LIMIT] Error al registrar intento; usando respaldo en memoria:", err);
+      return this.obtenerRespaldo().incrementar(clave, this.ventanaMs, this.limiteMax, this.obtenerCapacidad());
+    }
   }
 
   private rechazar(res: Response, expiraEn: number, ahora: number) {
@@ -352,9 +429,10 @@ export class LimitadorMemoria {
 
   limitar(generarClave: (req: Request) => string) {
     return async (req: Request, res: Response, next: () => void) => {
+      const ahora = hooksPruebas.obtenerAhora().getTime();
+      let clave = "desconocida";
       try {
-        const clave = generarClave(req);
-        const ahora = hooksPruebas.obtenerAhora().getTime();
+        clave = generarClave(req);
         const resultado = await this.almacen.incrementar(
           clave,
           this.ventanaMs,
@@ -366,8 +444,21 @@ export class LimitadorMemoria {
         }
         next();
       } catch (err) {
-        console.error("[RATE_LIMIT] Error en almacén de rate limit:", err);
-        next();
+        console.error("[RATE_LIMIT] Error en almacén de rate limit; usando respaldo en memoria:", err);
+        try {
+          const respaldo = this.obtenerRespaldo().incrementar(
+            clave,
+            this.ventanaMs,
+            this.limiteMax,
+            this.obtenerCapacidad()
+          );
+          if (!respaldo.permitido) {
+            return this.rechazar(res, respaldo.expiraEn, ahora);
+          }
+          next();
+        } catch {
+          return this.rechazar(res, ahora + this.ventanaMs, ahora);
+        }
       }
     };
   }

@@ -4,24 +4,11 @@ import { prisma } from "../prisma.js";
 import type { SolicitudAutenticada } from "../tipos.js";
 import { ErrorHttp } from "../utilidades/errores.js";
 import { registrarActividad } from "../utilidades/actividad.js";
+import { urlHttpSegura } from "../utilidades/validacion.js";
 import { rutasInvitacionesClientes } from "./invitaciones-clientes.js";
 
 export const rutasClientes = Router();
 rutasClientes.use("/:clienteId/invitaciones", rutasInvitacionesClientes);
-const esUrlHttpSegura = (val: string) => {
-  try {
-    const parsed = new URL(val);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-};
-
-const urlHttpSegura = z
-  .string()
-  .url()
-  .max(2048)
-  .refine(esUrlHttpSegura, "Solo se permiten URLs con protocolo HTTP o HTTPS");
 
 const esquema = z.object({
   nombre: z.string().min(2).max(200),

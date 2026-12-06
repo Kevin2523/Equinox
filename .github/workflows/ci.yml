@@ -173,6 +173,7 @@ jobs:
           node node_modules/tsx/dist/cli.mjs --test \
             test/archivos-validacion.test.ts \
             test/limpieza-issue10.test.ts
+          npm run prueba:hardening
 
   frontend-build-and-tests:
     name: Build y Tests Aislados Frontend
